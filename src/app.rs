@@ -3943,7 +3943,7 @@ impl App {
             && (c.irreversible || !self.skip_confirm.contains(id))
         {
             self.playing = false;
-            self.confirm = Some(dialogs::PendingConfirm { id: id.to_string(), params, conf: c, dont_ask: false });
+            self.confirm = Some(dialogs::PendingConfirm { id: id.to_string(), params, conf: c, layer: self.s.layer, dont_ask: false });
             return;
         }
         self.perform(id, params);

@@ -3396,6 +3396,12 @@ mod tests {
         for f in [2, 4, 6] {
             app.run("timeline.insert_keyframe", json!({"frame": f}));
         }
+        // Another layer with the same name and artwork.
+        let layer = app.s.layer;
+        app.run("layer.new", json!({"name": app.s.timeline().layers[0].name}));
+        let twin = app.s.layer;
+        app.run("timeline.move_spans", json!({"layer": layer.0, "from": 0, "to": 6, "by": 0, "layer_by": -1, "copy": true}));
+        app.s.layer = layer;
         let enter = |app: &mut App| {
             let key = Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
             frame(&ctx, app, vec![key], Modifiers::NONE);
@@ -3414,6 +3420,10 @@ mod tests {
         app.s.set_frame(0);
         enter(&mut app);
         assert!(app.s.doc == before && app.confirm.is_some() && app.confirm.as_ref().map(|c| c.conf.clone()) != asked, "asks again for the new place");
+        // So is the same loss on a layer that looks the same.
+        app.s.layer = twin;
+        enter(&mut app);
+        assert!(app.s.doc == before && app.confirm.is_some(), "asks again for the new layer");
         enter(&mut app);
         assert!(app.confirm.is_none() && app.s.doc != before, "the new answer counts");
     }
