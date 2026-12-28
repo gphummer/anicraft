@@ -683,3 +683,36 @@ fn paste_over_replaces_as_many_frames_and_moves_no_others() {
         }
     }
 }
+
+/// A graphic held past the pasted frames carries on where it would have been, in a group too.
+#[test]
+fn paste_over_leaves_a_graphic_playing_in_step() {
+    let run = |s: &mut Session, id: &str, p: Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+    let movie = |s: &Session| (0..12).map(|f| anicraft_doc::evaluate(&s.doc, f).items.iter().map(|i| (i.transform.m, i.path.bounds().width())).collect::<Vec<_>>()).collect::<Vec<_>>();
+    for (mode, grouped) in [("loop", false), ("play_once", false), ("loop", true)] {
+        let mut s = Session::default();
+        run(&mut s, "draw.rect", json!({"x": 0, "y": 0, "w": 10, "h": 10, "object": true}));
+        let symbol = run(&mut s, "modify.convert_to_symbol", json!({"name": "Walk", "kind": "graphic"}))["symbol"].clone();
+        run(&mut s, "element.set_loop", json!({"loop": mode}));
+        run(&mut s, "symbol.edit", json!({"symbol": symbol}));
+        for f in 1..3 {
+            run(&mut s, "timeline.insert_blank_keyframe", json!({"frame": f}));
+            run(&mut s, "timeline.goto", json!({"frame": f}));
+            run(&mut s, "draw.rect", json!({"x": 0, "y": 0, "w": 10 + 10 * f, "h": 10, "object": true}));
+        }
+        run(&mut s, "symbol.exit", json!({}));
+        run(&mut s, "timeline.goto", json!({"frame": 0}));
+        if grouped {
+            run(&mut s, "edit.select_all", json!({}));
+            run(&mut s, "modify.group", json!({}));
+        }
+        run(&mut s, "timeline.insert_frame", json!({"frame": 0, "count": 11}));
+        let before = movie(&s);
+        assert_ne!(before[0], before[1], "the graphic plays");
+        run(&mut s, "timeline.copy_frames", json!({"frame": 0, "count": 1}));
+        run(&mut s, "timeline.paste_over_frames", json!({"frame": 4}));
+        let after = movie(&s);
+        assert_eq!(after[4], before[0], "{mode}: the pasted frame shows");
+        assert_eq!((&after[..4], &after[5..]), (&before[..4], &before[5..]), "{mode}, grouped: {grouped}");
+    }
+}

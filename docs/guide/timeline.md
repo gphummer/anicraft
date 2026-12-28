@@ -320,7 +320,9 @@ as many others, starting at the playhead or at the first selected frame. The fra
 stay where they are, in step with your other layers and the sound. The layer gets longer only
 when the pasted frames run past its end. A drawing or tween that reaches past the pasted frames
 goes on after them from a new keyframe, and a classic tween that runs into them now ends on the
-first one.
+first one. A Stream sound and a looping graphic pick up where they would have been; a movie clip
+starts again, as it does whenever it comes back to the stage. AniCraft asks first when a whole
+keyframe with artwork would be replaced.
 
 ### Reverse Frames
 
