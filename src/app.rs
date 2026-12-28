@@ -4871,9 +4871,43 @@ impl App {
         // Who has the keyboard (ADR 0022): nothing focused, or the stage or timeline, gets every
         // shortcut. A focused control (button, checkbox, menu) keeps Enter, Space and the arrows
         // for itself (press, move to the next control) but the other shortcuts still work. A
-        // text field keeps every key.
+        // text field keeps every key, except Find Next and Find Previous from the Find and
+        // Replace fields themselves: stepping through the results from there is the point of
+        // those keys (#1094), and they type nothing into the field. From any other field they
+        // stay blocked, so stepping never navigates away from an uncommitted edit (a stage
+        // text draft, say) and leaves it to commit against the new selection. (Not while the
+        // palette, an Array preview or the Test Movie window has the keyboard either: those
+        // keep their keys as below.)
         let keys = crate::a11y::keyboard(ctx);
         if keys == crate::a11y::Keyboard::Text || self.palette.is_some() {
+            if keys == crate::a11y::Keyboard::Text
+                && self.find.open
+                && self.find.in_field
+                && self.palette.is_none()
+                && !self.s.array_preview_active()
+                && !(self.test_movie.is_some() && crate::test_movie::has_keys(ctx))
+            {
+                let reserved = self.tool_flyout.reserved_shortcuts(ctx);
+                let find_step = ctx.input_mut(|i| {
+                    self.shortcuts
+                        .iter()
+                        // A binding that types (a plain letter, say) stays the field's.
+                        .filter(|(m, k, id)| {
+                            matches!(*id, "view.find_next" | "view.find_prev")
+                                && (m.ctrl
+                                    || m.command
+                                    || m.alt
+                                    || matches!(
+                                        k,
+                                        Key::F1 | Key::F2 | Key::F3 | Key::F4 | Key::F5 | Key::F6 | Key::F7 | Key::F8 | Key::F9 | Key::F10 | Key::F11 | Key::F12
+                                    ))
+                        })
+                        .find_map(|(m, k, id)| crate::tool_flyouts::consume_shortcut(i, *m, *k, &reserved).then_some(*id == "view.find_next"))
+                });
+                if let Some(forward) = find_step {
+                    crate::find_panel::step(self, forward);
+                }
+            }
             return;
         }
         // Array's controls keep the arrows and Delete. Only its local history can run here.
@@ -5440,6 +5474,16 @@ impl eframe::App for App {
         }
     }
 
+    /// Work that must not wait for the window to be shown: an assistant's calls and the
+    /// autosave clock. eframe calls this before every frame, and on its own while the window
+    /// is covered, minimized or otherwise not painting but a repaint was asked for (#1096):
+    /// an agent's edit used to wait out its 60 seconds unapplied behind another window, and
+    /// a recovery copy that fell due then was never written. The frame repeats both calls,
+    /// so an edit made by hand is still autosaved from the frame that made it.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.background_tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         #[cfg(not(target_arch = "wasm32"))]
         if frame.wgpu_render_state().is_some() {
@@ -5474,6 +5518,35 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// The work [`eframe::App::logic`] runs with or without a frame (#1096): waiting brush
+    /// strokes land, an assistant's calls run, and autosave keeps its clock.
+    pub(crate) fn background_tick(&mut self, ctx: &egui::Context) {
+        // While an update installs, editing pauses until the restart, an assistant's
+        // included: its calls stay queued, as they did when only frames polled them.
+        #[cfg(not(target_arch = "wasm32"))]
+        let paused = self.updates.installing();
+        #[cfg(target_arch = "wasm32")]
+        let paused = false;
+        if !paused {
+            let revision = self.s.revision;
+            // Strokes still on their way in land before an assistant's edit, as in a frame.
+            crate::ink::frame(self, ctx);
+            #[cfg(not(target_arch = "wasm32"))]
+            let ran = crate::remote::poll(self, ctx);
+            // Work that lands without a frame refreshes the graphics recovery
+            // snapshot a painted frame would have refreshed, so a device-loss handoff
+            // cannot put an older copy back over this work. A call that ran counts
+            // even when the revision stands still: saving under a new name moves
+            // the saved path and clears the unsaved state without an edit, and the
+            // snapshot must follow it to the new file.
+            #[cfg(not(target_arch = "wasm32"))]
+            if ran || self.s.revision != revision {
+                crate::gpu_watch::prepare_paint(self);
+            }
+        }
+        autosave::tick(self, ctx);
+    }
+
     /// Shows `p` on the stage while the pointer rests on its swatch (#436): set each frame by
     /// the picker it is in, dropped the first frame nobody sets it. Never an edit.
     pub(crate) fn preview_paint(&mut self, p: anicraft_engine::paint_preview::PaintPreview) {

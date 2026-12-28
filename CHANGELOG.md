@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+* **A damaged agent settings file says why agents can't connect.** When `agents.json` in the
+  settings folder can't be read as the agent settings, agents stay out and the status bar now
+  shows "AI agents can't connect" with the reason on hover, instead of showing nothing.
+* **Saving through a symbolic link keeps the link.** Saving a document whose file is a symbolic
+  link now writes the file the link points at, instead of replacing the link with a regular file
+  and leaving its target unchanged. A save that fails partway also removes its temporary file
+  instead of leaving it beside the document.
+* **Paste Frames no longer puts frames on a layer folder** (#1088), where nothing showed them.
+  Frames copied across a folder go back to their own layers, and pasting onto a folder says to
+  pick a layer inside it.
+* **Help and guide corrections.** `anicraft-cli run --help` now says that a bare script array is
+  not rolled back when a step fails (earlier exports stay), while a saved command leaves the
+  document unchanged; the guide names Slovak and Brazilian Portuguese as the interface languages
+  release builds include, explains that the window offers 1 to 120 fps while `doc.set_stage`
+  accepts up to 240, and lists all six MCP tools including `agent_folders`. The release and web
+  pages now say that releases carry the web zip and the FreeBSD `.pkg` packages.
+* **Find Next from the Find field, panels reopening where they were, and the zoom field
+  selecting its number** (#1094). **F3** and **Shift+F3** now step through the results while
+  the cursor is in the Find field, instead of doing nothing there. A panel that was alone in
+  its dock group reopens in a group of its own where it was, instead of as a tab of the next
+  group. Clicking the zoom field selects the number already there, so typing replaces it.
+* **AI agents and autosave keep working while the window is covered** (#1096). With AniCraft
+  behind another window, an agent's edit no longer waits out its 60 seconds and fails
+  unapplied, and a recovery copy that falls due while the window is covered, minimized or in
+  the background is still written, so a crash then no longer loses work autosave should have
+  protected. Only painting waits for the window to be shown again.
+
+## 0.4.0 (2026-12-28)
+
 * **Selecting a frame selects its artwork for Edit Multiple Frames** (#1025, #1077). Clicking a
   frame cell with **Edit Multiple Frames** on now takes its artwork as the multi-frame selection,
   including a shape tween's outline that only its end keyframe holds: **Delete** removes it from
@@ -29,9 +58,6 @@
   running along its outer outline and holes in place (and adds raw line work for any missing
   part of the outline) instead of stroking the fill element underneath the existing lines.
   A line that continues past the outline is restyled as a whole, tail included.
-* **Paste Frames no longer puts frames on a layer folder** (#1088), where nothing showed them.
-  Frames copied across a folder go back to their own layers, and pasting onto a folder says to
-  pick a layer inside it.
 * **Document Settings from the stage menu** (#1023, reported by viktorbob). Right-click an empty
   spot of the stage and choose **Document Settings** (also Modify › Document Settings, Ctrl+J).
 * **Create Classic Tween, Create Shape Tween and Remove Tween act on every selected layer** (#985).
@@ -51,8 +77,12 @@
   refused before ffmpeg starts. A document that sets any of them is saved as format version 7,
   so an older build refuses to open it instead of dropping the settings; with none set it is
   written as before.
+* **Raw artwork keeps its place in the stacking order** (#961). Local brush edits and
+  partial merges no longer hide or erase distant strokes, and moving raw artwork keeps it
+  beneath Drawing Objects, groups and symbol instances instead of bringing it in front of them.
 
-## 0.4.0 (2026-12-19)
+**Known issue:** importing a legacy .fla file drops Classic tween easing, so eased tweens
+become linear (#1053).
 
 * Brush strokes respond to shared tablet pressure on Windows, macOS, X11, Xwayland,
   and native Wayland. On native Wayland, once a pen is first used over the editor, floating panels
