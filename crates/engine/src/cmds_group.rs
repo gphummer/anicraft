@@ -14,7 +14,7 @@ use anicraft_doc::{ColorEffect, Element, ElementId, ElementKind, LayerId, MAX_GR
 use anicraft_geom::planar::{self, Item};
 use anicraft_geom::{Affine, FillRule, Path, Rect, Vec2};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -107,6 +107,22 @@ fn recenter(center: Vec2, members: Vec<Arc<Element>>) -> (Affine, Vec<Arc<Elemen
         })
         .collect();
     (Affine::translate(center.x, center.y), members)
+}
+
+/// Gives `e`, a copy, ids of its own: its id and, in a group, those of everything inside. The
+/// player and the data bindings tell instances apart by them, so a copy that kept one would react
+/// with its original. `ids` is what each old id became: keyframes copied together share it, and
+/// go on holding the same instances.
+pub(crate) fn renew_ids(doc: &mut anicraft_doc::Document, e: &mut Element, ids: &mut HashMap<ElementId, ElementId>) {
+    let mut todo = vec![e];
+    while let Some(e) = todo.pop() {
+        e.id = *ids.entry(e.id).or_insert_with(|| ElementId(doc.alloc_id()));
+        if let ElementKind::Group { members } = &mut e.kind {
+            for k in members.layers.iter_mut().flat_map(|l| &mut Arc::make_mut(l).keyframes) {
+                todo.extend(Arc::make_mut(k).elements.iter_mut().map(Arc::make_mut));
+            }
+        }
+    }
 }
 
 fn group(s: &mut Session, _: &Value) -> Result<Value> {

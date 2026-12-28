@@ -145,9 +145,7 @@ fn paste_frames(s: &mut Session, p: &Value) -> Result<Value> {
             k.start += frame;
             map.keyframe(&mut k);
             for e in &mut k.elements {
-                let old = e.id;
-                let new = *remap.entry(old).or_insert_with(|| ElementId(s.doc.alloc_id()));
-                Arc::make_mut(e).id = new;
+                crate::cmds_group::renew_ids(&mut s.doc, Arc::make_mut(e), &mut remap);
             }
             if let Some(m) = k.motion.as_mut() {
                 m.target = *remap.entry(m.target).or_insert_with(|| ElementId(s.doc.alloc_id()));

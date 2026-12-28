@@ -594,3 +594,92 @@ fn groups_draw_their_colour_effect_and_fade_as_one() {
     let want = Affine::IDENTITY.mul(&g.transform).mul(&m.transform);
     assert_eq!(dl.items[0].transform.m, want.m);
 }
+
+/// Gives the first Library symbol a frame per width, each a box that wide.
+fn boxes(s: &mut Session, widths: &[f32]) {
+    let sym = Arc::make_mut(&mut s.doc.library[0]);
+    let l = Arc::make_mut(&mut sym.timeline.layers[0]);
+    let el = l.keyframes[0].elements[0].clone();
+    l.keyframes = (0..).zip(widths).map(|(i, &w)| {
+        let mut el = (*el).clone();
+        let ElementKind::Shape(sh) = &mut el.kind else { panic!("shape") };
+        sh.path = Arc::new(anicraft_geom::Path::rect(0.0, 0.0, w, 20.0));
+        let mut k = anicraft_doc::Keyframe::new(i, 1);
+        k.elements = vec![Arc::new(el)];
+        Arc::new(k)
+    }).collect();
+}
+
+/// What the player shows: each drawn item's path.
+fn played(s: &Session, st: &anicraft_doc::player::PlayerState) -> Vec<Arc<anicraft_geom::Path>> {
+    anicraft_doc::evaluate_player(&s.doc, st).items.iter().map(|i| i.path.clone()).collect()
+}
+
+/// #1090: the player knows an instance by its ids, so a copied group needs its own inside too.
+#[test]
+fn a_button_in_a_group_reacts_without_its_copies() {
+    use anicraft_doc::player::{Event, NoScripts, start, step};
+    for how in ["duplicate", "paste", "paste frames", "break apart"] {
+        let mut s = Session::default();
+        run(&mut s, "draw.rect", json!({"x": 100, "y": 100, "w": 20, "h": 20, "stroke": null}));
+        run(&mut s, "modify.convert_to_symbol", json!({"name": "Button", "kind": "button"}));
+        // Wider under the pointer.
+        boxes(&mut s, &[20.0, 40.0]);
+        // (In a group in a group.)
+        run(&mut s, "modify.group", json!({}));
+        run(&mut s, "modify.group", json!({}));
+        let right = json!({"dx": 300, "dy": 0});
+        match how {
+            "duplicate" => {
+                run(&mut s, "edit.duplicate", right);
+            }
+            "paste" => {
+                run(&mut s, "edit.copy", json!({}));
+                run(&mut s, "edit.paste_in_place", json!({}));
+                run(&mut s, "element.translate", right);
+            }
+            "paste frames" => {
+                run(&mut s, "timeline.copy_frames", json!({"frame": 0}));
+                let layer = run(&mut s, "layer.new", json!({}))["layer"].clone();
+                run(&mut s, "timeline.paste_frames", json!({"layer": layer, "frame": 0}));
+                run(&mut s, "timeline.remove_frame", json!({"layer": layer, "frame": 1}));
+                let pasted = s.elements_on(s.layer)[0].id.0;
+                run(&mut s, "element.select", json!({"ids": [pasted]}));
+                run(&mut s, "element.translate", right);
+            }
+            // Two instances of a symbol that holds the group.
+            _ => {
+                run(&mut s, "modify.convert_to_symbol", json!({"name": "Panel"}));
+                run(&mut s, "edit.duplicate", right);
+                run(&mut s, "edit.select_all", json!({}));
+                run(&mut s, "modify.break_apart", json!({}));
+            }
+        }
+        let up = start(&s.doc, &mut NoScripts);
+        let over = step(&s.doc, &up.state, &[Event::Move(Vec2::new(110.0, 110.0))], &mut NoScripts);
+        let (up, over) = (played(&s, &up.state), played(&s, &over.state));
+        assert_eq!((up.len(), over.len()), (2, 2), "{how}");
+        assert_eq!(up.iter().zip(&over).filter(|(a, b)| a != b).count(), 1, "{how}: only the button under the pointer changes");
+    }
+}
+
+#[test]
+fn a_clip_in_a_group_plays_on_across_the_keyframes_it_was_pasted_with() {
+    use anicraft_doc::player::{NoScripts, start, step};
+    let mut s = Session::default();
+    run(&mut s, "draw.rect", json!({"x": 100, "y": 100, "w": 20, "h": 20, "stroke": null}));
+    run(&mut s, "modify.convert_to_symbol", json!({"name": "Clip", "kind": "movie_clip"}));
+    boxes(&mut s, &[10.0, 20.0, 30.0, 40.0]);
+    run(&mut s, "modify.group", json!({}));
+    run(&mut s, "timeline.insert_frame", json!({"frame": 0, "count": 3}));
+    run(&mut s, "timeline.insert_keyframe", json!({"frame": 2}));
+    run(&mut s, "timeline.copy_frames", json!({"frame": 0, "count": 4}));
+    let layer = run(&mut s, "layer.new", json!({}))["layer"].clone();
+    run(&mut s, "timeline.paste_frames", json!({"layer": layer, "frame": 0}));
+    let mut now = start(&s.doc, &mut NoScripts);
+    for frame in 0..4 {
+        let shown = played(&s, &now.state);
+        assert!(shown.len() == 2 && shown[0] == shown[1], "frame {frame}: the pasted clip is where the original is");
+        now = step(&s.doc, &now.state, &[], &mut NoScripts);
+    }
+}

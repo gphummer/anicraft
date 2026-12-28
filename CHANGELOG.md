@@ -24,6 +24,9 @@
   and white artwork in a light one. **Background** in the panel also offers Light, Dark and
   Checkerboard; the choice is kept from session to session and changes neither the artwork nor
   exports.
+* **A copied group is independent of its original** (#1090). Buttons and text boxes inside a copy
+  no longer react when you use the original, and an ungrouped copy no longer moves with the
+  original's data bindings. This covers Duplicate, Alt-drag, Paste, Paste Frames and Break Apart.
 * **Ink Bottle on a raw fill restyles its outline instead of adding one behind it** (#1041, reported by aaronzuefeldt).
   Clicking inside a merge-drawing fill with the **Ink Bottle** (**S**) now updates the lines
   running along its outer outline and holes in place (and adds raw line work for any missing

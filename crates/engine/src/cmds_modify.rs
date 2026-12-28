@@ -263,7 +263,7 @@ pub(crate) fn paste_layer(s: &mut Session, elements: &[Element], offset: Vec2, f
     let mut raw = Vec::new();
     for e in elements.iter().cloned() {
         let mut e = e;
-        e.id = ElementId(s.doc.alloc_id());
+        crate::cmds_group::renew_ids(&mut s.doc, &mut e, &mut Default::default());
         map.element(&mut e);
         e.transform = Affine::translate(offset.x, offset.y).mul(&e.transform);
         // Raw shapes go into the drawing where they land, cutting and joining what they touch
