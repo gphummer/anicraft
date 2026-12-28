@@ -254,6 +254,11 @@ fn paste_with(s: &mut Session, offset: Vec2, float: bool) -> Result<Value> {
     Ok(v)
 }
 
+/// The frames of `layer`'s keyframe at `frame`.
+pub(crate) fn frames_at(s: &Session, layer: LayerId, frame: u32) -> std::ops::Range<u32> {
+    s.timeline().layer(layer).and_then(|l| l.keyframe_at(frame)).map_or(frame..frame + 1, |k| k.start..k.end())
+}
+
 /// Pastes `elements` moved by `offset` into the active layer's keyframe at the playhead; their
 /// new ids, and whether raw shapes merged. With `float` raw shapes go on top whole, like
 /// objects, so the new ids are in the order of `elements`.
@@ -263,7 +268,7 @@ pub(crate) fn paste_layer(s: &mut Session, elements: &[Element], offset: Vec2, f
     let mut fresh = Vec::new();
     let mut out = Vec::new();
     let mut raw = Vec::new();
-    let frames = s.timeline().layer(s.layer).and_then(|l| l.keyframe_at(s.frame)).map_or(s.frame..s.frame + 1, |k| k.start..k.end());
+    let frames = frames_at(s, s.layer, s.frame);
     for e in elements.iter().cloned() {
         let mut e = e;
         ids.renew(&mut s.doc, &mut e, &frames);

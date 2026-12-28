@@ -112,16 +112,19 @@ fn break_apart_to_layers(s: &mut Session, _: &Value) -> Result<Value> {
     head.parent = parent;
     head.keyframes.clear();
     made.push(Arc::new(head));
-    // `fresh_ids` leaves what is inside groups as it was.
-    let mut ids = crate::cmds_group::NewIds::default();
-    for l in copy.layers {
+    let keys = sym.timeline.layers.iter().flat_map(|l| &l.keyframes);
+    let mut ids = crate::cmds_group::NewIds::across(keys.flat_map(|k| k.elements.iter().map(move |e| (e.id, k.start + start..k.end() + start))));
+    for (l, from) in copy.layers.into_iter().zip(&sym.timeline.layers) {
         let mut l = Arc::unwrap_or_clone(l);
         l.parent = l.parent.or(Some(folder));
-        for k in &mut l.keyframes {
+        for (k, from) in l.keyframes.iter_mut().zip(&from.keyframes) {
             let k = Arc::make_mut(k);
             k.start += start;
             let target = k.motion.as_ref().and_then(|m| m.target_index(&k.elements));
             let frames = k.start..k.end();
+            // From the symbol's own artwork: `fresh_ids` renames an object but not what is inside
+            // a group, so one that is grouped on some keyframes only would become two.
+            k.elements.clone_from(&from.elements);
             for (i, e) in k.elements.iter_mut().enumerate() {
                 let e = Arc::make_mut(e);
                 ids.renew(&mut s.doc, e, &frames);

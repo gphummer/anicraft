@@ -122,7 +122,8 @@ fn paste_frames(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut row = s.timeline().layers.iter().position(|l| l.id == top).ok_or_else(|| EngineError::State(format!("no layer with id {}", top.0)))?;
     let map = crate::transfer::bring(s, &clip.carried);
-    let mut ids = crate::cmds_group::NewIds::default();
+    let keys = clip.layers.iter().flat_map(|l| &l.keys);
+    let mut ids = crate::cmds_group::NewIds::across(keys.flat_map(|k| k.elements.iter().map(move |e| (e.id, k.start + frame..k.end() + frame))));
     let mut pasted = Vec::new();
     for sl in &clip.layers {
         // Missing layers below are created, named after the copied ones.
