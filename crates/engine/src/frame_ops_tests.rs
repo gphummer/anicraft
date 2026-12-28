@@ -659,7 +659,7 @@ fn stagger_only_splits_motion_when_a_retained_exposure_needs_a_new_start() {
 }
 
 /// Wherever they land, the pasted frames show what was copied, every other frame shows what it
-/// did, and no frame is added or lost before the paste's end.
+/// did, no frame is lost, and the layer reaches the paste's end.
 #[test]
 fn paste_over_replaces_as_many_frames_and_moves_no_others() {
     let make = || session(vec![key(0, 2, vec![el(1, 0.0)]), key(5, 7, vec![el(2, 40.0)]), key(12, 8, vec![el(3, 90.0)])]);
@@ -677,11 +677,18 @@ fn paste_over_replaces_as_many_frames_and_moves_no_others() {
                 assert_eq!(places(&s, f), places(&before, source), "{count} frames from {from} over {at}, at frame {f}");
                 assert!(has_frame(&s, f) || !has_frame(&before, f), "{count} frames from {from} over {at} took frame {f} away");
             }
-            assert!(s.frame_count() <= before.frame_count().max(at + count), "{count} frames from {from} over {at} pushed the end out");
+            assert_eq!(s.frame_count(), before.frame_count().max(at + count), "{count} frames from {from} over {at}");
             s.undo().unwrap();
             assert_eq!(s.doc.timeline(0), before.doc.timeline(0), "one undo step");
         }
     }
+    // The last frame a timeline can have is a frame like the others; there is none after it.
+    let mut s = session(vec![key(0, crate::MAX_FRAME + 1, vec![el(1, 0.0)])]);
+    s.execute("timeline.copy_frames", &json!({"frame": 0, "count": 1})).unwrap();
+    s.execute("timeline.paste_over_frames", &json!({"frame": crate::MAX_FRAME})).unwrap();
+    assert_eq!(s.frame_count(), crate::MAX_FRAME + 1);
+    s.execute("timeline.copy_frames", &json!({"frame": 0, "count": 2})).unwrap();
+    assert!(s.execute("timeline.paste_over_frames", &json!({"frame": crate::MAX_FRAME})).is_err());
 }
 
 /// A graphic held past the pasted frames carries on where it would have been, in a group too.

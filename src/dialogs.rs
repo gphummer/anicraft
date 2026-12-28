@@ -83,6 +83,12 @@ fn confirm_modal(app: &mut App, ctx: &egui::Context) {
     match decision {
         Some(true) => {
             if let Some(p) = app.confirm.take() {
+                // Remote control (ADR 0104) can change the document or the copied frames under
+                // the question: a yes covers only the loss it described, so ask again.
+                if let Some(conf) = app.s.confirmation(&p.id, &p.params).filter(|c| *c != p.conf) {
+                    app.confirm = Some(PendingConfirm { conf, ..p });
+                    return;
+                }
                 if p.dont_ask {
                     app.skip_confirm.insert(p.id.clone());
                 }

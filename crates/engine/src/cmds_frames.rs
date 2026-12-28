@@ -140,7 +140,6 @@ fn cut_at(doc: &Document, layer: &mut Layer, frame: u32) -> Result<()> {
 fn clear_for(s: &mut Session, row: usize, keys: &[Arc<Keyframe>], from: u32, to: u32) -> Result<()> {
     let Some(mut slot) = s.timeline().layers.get(row).cloned() else { return Ok(()) };
     let layer = Arc::make_mut(&mut slot);
-    let to = to.min(layer.end_frame());
     // The far end first: it is a copy of what shows there, which a cut before it could change.
     for edge in [to, from] {
         cut_at(&s.doc, layer, edge)?;
@@ -167,8 +166,9 @@ fn paste(s: &mut Session, p: &Value, over: bool) -> Result<Value> {
     let (top, frame) = target(s, p)?;
     let top = top.unwrap_or(s.layer);
     let clip = s.frame_clipboard.clone();
-    let longest = if over { frame } else { frame.max(s.frame_count()) };
-    if longest.saturating_add(clip.count) > MAX_FRAME {
+    // Pasted over, frames may reach the last one there is, `MAX_FRAME` itself.
+    let too_long = if over { frame.saturating_add(clip.count) > MAX_FRAME + 1 } else { frame.max(s.frame_count()).saturating_add(clip.count) > MAX_FRAME };
+    if too_long {
         return Err(EngineError::State("the timeline would grow past its maximum length".into()));
     }
     let mut row = s.timeline().layers.iter().position(|l| l.id == top).ok_or_else(|| EngineError::State(format!("no layer with id {}", top.0)))?;
