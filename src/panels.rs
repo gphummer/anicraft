@@ -429,8 +429,10 @@ pub fn edit_bar(app: &mut App, ui: &mut egui::Ui) {
                 field.scroll_to_me(None);
             }
             if !was_editing && field.gained_focus() && !field.changed() {
-                // Type digits over digits, not over the percent sign.
+                // Type digits over digits, not over the percent sign, with the old number
+                // selected so typing replaces it instead of adding to it (#1094).
                 draft.text = format!("{:.0}", z * 100.0);
+                crate::theme::focus_selected(ui, &field, &draft.text);
             }
             draft.edited |= field.changed();
             let enter = (field.has_focus() || (was_editing && field.lost_focus())) && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -520,7 +522,7 @@ pub fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                     ui.add_space(12.0);
                 }
             }
-            if let Some(a) = crate::autosave::status(app, now) {
+            if let Some(a) = crate::autosave::status(app) {
                 ui.label(small(a)).on_hover_text(tr!("A recovery copy of your unsaved work. If AniCraft closes unexpectedly, the next start offers it back."));
                 ui.add_space(12.0);
             }

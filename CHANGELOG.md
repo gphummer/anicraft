@@ -2,9 +2,46 @@
 
 ## Unreleased
 
+* **A damaged agent settings file says why agents can't connect.** When `agents.json` in the
+  settings folder can't be read as the agent settings, agents stay out and the status bar now
+  shows "AI agents can't connect" with the reason on hover, instead of showing nothing.
 * **Paste Over Frames** (#1084). **Edit › Timeline › Paste Over Frames**, also in the frames'
   right-click menu, puts copied frames in place of as many others instead of inserting them, so
   later frames stay in step with the other layers and the sound. **Paste Frames** still inserts.
+* **Saving through a symbolic link keeps the link.** Saving a document whose file is a symbolic
+  link now writes the file the link points at, instead of replacing the link with a regular file
+  and leaving its target unchanged. A save that fails partway also removes its temporary file
+  instead of leaving it beside the document.
+* **Help and guide corrections.** `anicraft-cli run --help` now says that a bare script array is
+  not rolled back when a step fails (earlier exports stay), while a saved command leaves the
+  document unchanged; the guide names Slovak and Brazilian Portuguese as the interface languages
+  release builds include, explains that the window offers 1 to 120 fps while `doc.set_stage`
+  accepts up to 240, and lists all six MCP tools including `agent_folders`. The release and web
+  pages now say that releases carry the web zip and the FreeBSD `.pkg` packages.
+* **Find Next from the Find field, panels reopening where they were, and the zoom field
+  selecting its number** (#1094). **F3** and **Shift+F3** now step through the results while
+  the cursor is in the Find field, instead of doing nothing there. A panel that was alone in
+  its dock group reopens in a group of its own where it was, instead of as a tab of the next
+  group. Clicking the zoom field selects the number already there, so typing replaces it.
+* **AI agents and autosave keep working while the window is covered** (#1096). With AniCraft
+  behind another window, an agent's edit no longer waits out its 60 seconds and fails
+  unapplied, and a recovery copy that falls due while the window is covered, minimized or in
+  the background is still written, so a crash then no longer loses work autosave should have
+  protected. Only painting waits for the window to be shown again.
+
+## 0.4.0 (2026-12-28)
+
+* **Selecting a frame selects its artwork for Edit Multiple Frames** (#1025, #1077). Clicking a
+  frame cell with **Edit Multiple Frames** on now takes its artwork as the multi-frame selection,
+  including a shape tween's outline that only its end keyframe holds: **Delete** removes it from
+  that keyframe, and reports how many items it actually removed. Artwork on an armature layer no
+  longer disappears from the selection, and a bone, width point or pin picked with a tool no
+  longer takes **Delete** ahead of the artwork. Edit Multiple Frames changes only the keyframes
+  between its markers: an outline that shows inside them but belongs to a keyframe past them is
+  left alone, and Clear, Cut, Move and the other multi-frame edits report how many items they left.
+  A frame click on a blank frame lets go of the earlier multi-frame selection, so Delete no longer
+  reaches artwork that was selected before it. Selecting frames says in the status line how many
+  elements it selected, or that no artwork is selected on a blank frame.
 * **A step-by-step guide to setting up ffmpeg for video** (#1064, in part). The guide's Video
   section now has **Setting up ffmpeg** for Windows, macOS, Linux and FreeBSD: where to get it,
   how to put it on your path or set `ANICRAFT_FFMPEG`, how to check for the encoders WebM and
@@ -33,8 +70,19 @@
   whose outline has one gap, such as one that stops short of a corner, now fills its whole area;
   only that gap is bridged, instead of the fill cutting straight across the shape. An outline
   with several gaps still closes each run on its own, so its fill can still cut across the shape.
+* **Encoder settings for video export** (#752, reported by henok-ts): `file.export_video` and
+  Publish Settings › Video set the quality (crf), a bitrate limit for the picture, the most frames
+  between keyframes, the H.264 profile and the colour detail (4:2:0, 4:2:2, 4:4:4). Each is
+  optional, and left out the video is made as before. Settings that can't make a video are
+  refused before ffmpeg starts. A document that sets any of them is saved as format version 7,
+  so an older build refuses to open it instead of dropping the settings; with none set it is
+  written as before.
+* **Raw artwork keeps its place in the stacking order** (#961). Local brush edits and
+  partial merges no longer hide or erase distant strokes, and moving raw artwork keeps it
+  beneath Drawing Objects, groups and symbol instances instead of bringing it in front of them.
 
-## 0.4.0 (2026-12-19)
+**Known issue:** importing a legacy .fla file drops Classic tween easing, so eased tweens
+become linear (#1053).
 
 * Brush strokes respond to shared tablet pressure on Windows, macOS, X11, Xwayland,
   and native Wayland. On native Wayland, once a pen is first used over the editor, floating panels
