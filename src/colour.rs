@@ -201,6 +201,32 @@ pub fn hovered_swatch(ctx: &egui::Context, anchor: &Response) -> Option<[u8; 3]>
     ctx.data(|d| d.get_temp(popup.with("hovered")))
 }
 
+/// The transparency grid's cells, in points: wide enough that the colour over it still reads.
+const GRID_CELL: f32 = 6.0;
+
+/// Paints the grid of lines a swatch's see-through colour lies on (#1080), in the theme's own
+/// colours. A cell is centred in `r`, so the cells cut off at its edges match.
+pub(crate) fn transparency_grid(p: &egui::Painter, r: Rect, corners: f32) {
+    p.rect_filled(r, corners, T.field);
+    let line = Stroke::new(1.0, T.control_edge);
+    // How far the lines are from the centre, on both sides of it.
+    let lines = |length: f32| (0..).map(|i| (i as f32 + 0.5) * GRID_CELL).take_while(move |d| *d < length * 0.5).flat_map(|d| [-d, d]);
+    for x in lines(r.width()) {
+        p.vline(r.center().x + x, r.y_range(), line);
+    }
+    for y in lines(r.height()) {
+        p.hline(r.x_range(), r.center().y + y, line);
+    }
+}
+
+/// Paints a swatch's colour into `r`, over the transparency grid when it isn't opaque.
+pub(crate) fn paint_colour(p: &egui::Painter, r: Rect, corners: f32, c: Color32) {
+    if !c.is_opaque() {
+        transparency_grid(p, r, corners);
+    }
+    p.rect_filled(r, corners, c);
+}
+
 /// A swatch button for an opaque colour: a click opens the picker. `changed()` when the colour
 /// changed this frame. Name it with `Named::named`.
 pub fn button(ui: &mut egui::Ui, c: &mut [u8; 3]) -> Response {
@@ -224,7 +250,7 @@ fn button_inner(ui: &mut egui::Ui, c: &mut [u8; 4], alpha: bool) -> Response {
     if ui.is_rect_visible(rect) {
         let v = if open { &ui.visuals().widgets.open } else { ui.style().interact(&resp) };
         let rect = rect.expand(v.expansion);
-        egui::color_picker::show_color_at(ui.painter(), c32(*c), rect.shrink(1.0));
+        paint_colour(ui.painter(), rect.shrink(1.0), crate::theme::SQUARE, c32(*c));
         ui.painter().rect_stroke(rect, T.rc(), Stroke::new(1.0, if open || resp.hovered() { T.selection } else { T.border }), StrokeKind::Inside);
     }
     if popup_for(ui, &resp, popup, c, alpha, None) {

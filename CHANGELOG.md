@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* **A grid behind see-through Stroke and Fill swatches** (#1080, reported by Untoldent). In the
+  Tools panel and Properties, a swatch whose colour has an alpha below 100 % now lies on a grid
+  of lines, so you can tell it from an opaque one at a glance. The grid follows the theme, and a
+  gradient with a clear stop shows it too.
 * **A step-by-step guide to setting up ffmpeg for video** (#1064, in part). The guide's Video
   section now has **Setting up ffmpeg** for Windows, macOS, Linux and FreeBSD: where to get it,
   how to put it on your path or set `ANICRAFT_FFMPEG`, how to check for the encoders WebM and

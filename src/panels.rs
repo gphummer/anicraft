@@ -167,10 +167,13 @@ fn tool_swatches(app: &mut App, ui: &mut egui::Ui) {
     ui.ctx().data_mut(|d| d.insert_temp(Id::unique("test_toolbar_swatches"), (back, front)));
     let st = &app.s.style;
     let hot = |r: &egui::Response| if r.hovered() { T.selection } else { T.border };
-    ui.painter().rect_filled(back, T.rc(), if st.use_fill { to_color32(st.fill) } else { T.field });
+    crate::colour::paint_colour(ui.painter(), back, T.rc(), if st.use_fill { to_color32(st.fill) } else { T.field });
     ui.painter().rect_stroke(back, T.rc(), Stroke::new(1.0, hot(&fill_resp)), StrokeKind::Inside);
     ui.painter().rect_filled(front, T.rc(), T.panel);
-    ui.painter().rect_stroke(front.shrink(1.0), T.rc(), Stroke::new(5.0, if st.use_stroke { to_color32(st.stroke) } else { T.field }), StrokeKind::Inside);
+    // The stroke's frame: its colour, then the panel again in the middle.
+    let frame = front.shrink(1.0);
+    crate::colour::paint_colour(ui.painter(), frame, T.rc(), if st.use_stroke { to_color32(st.stroke) } else { T.field });
+    ui.painter().rect_filled(frame.shrink(5.0), crate::theme::SQUARE, T.panel);
     ui.painter().rect_stroke(front, T.rc(), Stroke::new(1.0, hot(&stroke_resp)), StrokeKind::Inside);
     for (fill, resp) in [(true, fill_resp), (false, stroke_resp)] {
         let name = if fill { tr!("Fill colour") } else { tr!("Stroke colour") };
@@ -4879,6 +4882,59 @@ mod tests {
         assert!(settle_fill_edit(&mut st, Some(crate::colour_panel::FillEdit::None(false)), false).is_none());
         assert!(st.use_fill, "a solid turns the fill on");
         assert!(matches!(st.fill_paint(), Paint::Solid(_)) && st.fill_paint.is_none(), "a solid replaces the kept gradient");
+    }
+
+    /// #1080: in the Tools panel and in Properties (a tool's options and a selected shape), a
+    /// Stroke or Fill swatch whose colour isn't opaque lies over the lines of the transparency
+    /// grid, and an opaque one has no line under it. A gradient does when one of its stops is clear.
+    #[test]
+    fn only_a_see_through_swatch_lies_on_the_transparency_grid() {
+        use egui::Shape;
+        type Draw = fn(&mut App, &mut egui::Ui);
+        let ctx = egui::Context::default();
+        let mut app = App::with_context(&ctx, Session::default(), Some(std::path::PathBuf::from("unused.png")));
+        app.tool = Tool::Rect;
+        let painted = |app: &mut App, draw: Draw| {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 1400.0))), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| draw(app, ui));
+            out.textures_delta.clear();
+            out.shapes.into_iter().map(|s| s.shape).collect::<Vec<_>>()
+        };
+        let lines_in = |shapes: &[Shape], r: Rect| shapes.iter().filter(|s| matches!(s, Shape::LineSegment { points, stroke } if stroke.color == T.control_edge && points.iter().all(|p| r.contains(*p)))).count();
+        // Whether grid lines were painted under the swatch in `colour`, before the colour itself.
+        let on_grid = |shapes: &[Shape], colour: Rgba| {
+            let colour = to_color32(colour);
+            let (at, swatch) = shapes.iter().enumerate().find_map(|(i, s)| match s {
+                Shape::Rect(r) if r.fill == colour || r.stroke.color == colour => Some((i, r.rect)),
+                _ => None,
+            }).expect("the swatch is painted in its colour");
+            lines_in(&shapes[..at], swatch) > 0
+        };
+        let surfaces: [(&str, Draw); 2] = [("Tools", |app, ui| tools(app, ui, ToolFlow::Column)), ("Properties", properties)];
+        for selected in [false, true] {
+            for (fill_alpha, stroke_alpha) in [(0.35, 1.0), (1.0, 0.35)] {
+                let (fill, stroke) = (Rgba { a: fill_alpha, ..Rgba::hex(0xcc4422) }, Rgba { a: stroke_alpha, ..Rgba::hex(0x336699) });
+                app.s.style.set_fill_color(fill);
+                app.s.style.stroke = stroke;
+                (app.s.style.use_fill, app.s.style.use_stroke) = (true, true);
+                app.run("edit.deselect", json!({}));
+                if selected {
+                    app.run("draw.rect", json!({"x": 40, "y": 40, "w": 80, "h": 60, "fill": fill.to_hex_alpha(), "stroke": stroke.to_hex_alpha(), "object": true})).expect("a selected shape");
+                }
+                for (name, draw) in surfaces {
+                    let shapes = painted(&mut app, draw);
+                    assert_eq!(on_grid(&shapes, fill), fill_alpha < 1.0, "{name}, selected {selected}: the fill at {fill_alpha}");
+                    assert_eq!(on_grid(&shapes, stroke), stroke_alpha < 1.0, "{name}, selected {selected}: the stroke at {stroke_alpha}");
+                }
+            }
+        }
+        // A gradient's ramp, with the stroke opaque.
+        app.run("edit.deselect", json!({}));
+        app.s.style.stroke = Rgba::hex(0x336699);
+        for (end, see_through) in [("#0000ff", false), ("#0000ff00", true)] {
+            app.run("paint.set_fill", json!({"type": "linear", "selection": false, "stops": [{"offset": 0, "color": "#ff0000"}, {"offset": 1, "color": end}]})).expect("a gradient fill");
+            assert_eq!(lines_in(&painted(&mut app, properties), Rect::EVERYTHING) > 0, see_through, "a gradient to {end}");
+        }
     }
 
     /// The swatch's value tells No fill apart from a solid and from a gradient.

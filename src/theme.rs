@@ -695,6 +695,8 @@ pub fn shortfalls(t: &Tokens, standard: Standard) -> Vec<Shortfall> {
         need(format!("accent_end on {s}"), t.accent_end, bg, 3.0, 3.0, false);
         need(format!("control_edge on {s}"), t.control_edge, bg, 3.0, 3.0, false);
     }
+    // The lines of the grid under a swatch's see-through colour.
+    need("control_edge on field".into(), t.control_edge, t.field, 3.0, 3.0, false);
     need("active on panel".into(), t.active, t.panel, if t.control_outline { 3.0 } else { 1.0 }, 1.0, false);
     // Stage selection is drawn over artwork, usually on a white stage.
     need("selection on a white stage".into(), t.selection, Color32::WHITE, 3.0, 3.0, false);
@@ -708,7 +710,6 @@ pub fn shortfalls(t: &Tokens, standard: Standard) -> Vec<Shortfall> {
     if t.control_outline {
         // High contrast: every region border and control outline is a visible line.
         need("border on panel".into(), t.border, t.panel, 3.0, 3.0, false);
-        need("control_edge on field".into(), t.control_edge, t.field, 3.0, 3.0, false);
         need("control_edge on header".into(), t.control_edge, t.header, 3.0, 3.0, false);
     }
     out

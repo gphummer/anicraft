@@ -95,21 +95,24 @@ fn from_bytes(c: [u8; 4]) -> Rgba {
     Rgba::new(f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0, f32::from(c[3]) / 255.0)
 }
 
-/// Paints `paint` into `r`: a colour, a gradient's ramp, a bitmap's mark, or the empty field
-/// with a slash for no fill.
+/// Paints `paint` into `r`: a colour or a gradient's ramp (over the transparency grid where they
+/// aren't opaque), a bitmap's mark, or the empty field with a slash for no fill.
 fn paint_preview(p: &egui::Painter, r: Rect, paint: Option<&Paint>) {
     match paint {
         None => {
             p.rect_filled(r, 0.0, T.field);
             p.line_segment([r.left_bottom(), r.right_top()], Stroke::new(1.5, T.danger));
         }
-        Some(Paint::Solid(c)) => egui::color_picker::show_color_at(p, to_color32(*c), r),
+        Some(Paint::Solid(c)) => crate::colour::paint_colour(p, r, crate::theme::SQUARE, to_color32(*c)),
         Some(Paint::Bitmap { .. }) => {
             p.rect_filled(r, 0.0, T.text_faint);
             crate::icons::paint(p, r.shrink(2.0), crate::icons::Icon::Image, T.panel);
         }
         Some(g) => {
             let stops = g.stops().unwrap_or(&[]);
+            if stops.iter().any(|s| !to_color32(s.color).is_opaque()) {
+                crate::colour::transparency_grid(p, r, crate::theme::SQUARE);
+            }
             let mut mesh = egui::Mesh::default();
             let steps = 24u32;
             for i in 0..=steps {

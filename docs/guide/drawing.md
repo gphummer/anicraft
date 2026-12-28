@@ -346,7 +346,9 @@ greys and primaries beside them; a shade or highlight of a colour is usually one
 The colours you mix or type are kept in the row below for this session. The button at the top
 right, a colour wheel, opens the **mixer**, which sets any colour by hue, saturation and
 brightness; the same button, now a grid of swatches, goes back. Under it, the **Alpha**
-row sets how clear a solid fill or a stroke is, from 0 % (clear) to 100 % (opaque). A clear
+row sets how clear a solid fill or a stroke is, from 0 % (clear) to 100 % (opaque). In the
+Tools panel and Properties, a swatch shows a grid of lines through a colour that isn't
+opaque; an opaque colour covers the grid. A clear
 fill is still a fill: you can select it and erase it; **None** is no fill at all. Each stop of
 a gradient has its own alpha, so a gradient can fade out. The hex field shows the colour as
 `#rrggbb`, or `#rrggbbaa` when it isn't opaque, and takes either. A fill's picker
