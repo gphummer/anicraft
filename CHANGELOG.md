@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* **Paste Over Frames** (#1084). **Edit › Timeline › Paste Over Frames**, also in the frames'
+  right-click menu, puts copied frames in place of as many others instead of inserting them, so
+  later frames stay in step with the other layers and the sound. **Paste Frames** still inserts.
 * **A step-by-step guide to setting up ffmpeg for video** (#1064, in part). The guide's Video
   section now has **Setting up ffmpeg** for Windows, macOS, Linux and FreeBSD: where to get it,
   how to put it on your path or set `ANICRAFT_FFMPEG`, how to check for the encoders WebM and

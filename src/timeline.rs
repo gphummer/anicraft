@@ -1613,7 +1613,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 menus::cmd_item(app, ui, id);
             }
             ui.separator();
-            for id in ["timeline.cut_frames", "timeline.copy_frames", "timeline.paste_frames"] {
+            for id in ["timeline.cut_frames", "timeline.copy_frames", "timeline.paste_frames", "timeline.paste_over_frames"] {
                 menus::cmd_item(app, ui, id);
             }
             for id in ["timeline.reverse_frames", "timeline.convert_to_frame_by_frame", crate::stagger_ui::COMMAND] {

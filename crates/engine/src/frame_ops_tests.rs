@@ -657,3 +657,29 @@ fn stagger_only_splits_motion_when_a_retained_exposure_needs_a_new_start() {
     assert_eq!(keys.iter().map(|k| (k.start, k.duration)).collect::<Vec<_>>(), [(0, 9), (9, 16)]);
     assert!(keys.iter().all(|key| key.motion.is_none()));
 }
+
+/// Wherever they land, the pasted frames show what was copied, every other frame shows what it
+/// did, and no frame is added or lost before the paste's end.
+#[test]
+fn paste_over_replaces_as_many_frames_and_moves_no_others() {
+    let make = || session(vec![key(0, 2, vec![el(1, 0.0)]), key(5, 7, vec![el(2, 40.0)]), key(12, 8, vec![el(3, 90.0)])]);
+    let places = |s: &Session, f| shown(s, f).into_iter().map(|(_, m)| m).collect::<Vec<_>>();
+    let has_frame = |s: &Session, f| s.doc.timeline(0).layers[0].keyframe_index_at(f).is_some();
+    // A held drawing, and ranges that end, start and are broken by frames the layer lacks.
+    for (from, count) in [(13, 4), (1, 3), (3, 4), (1, 6)] {
+        for at in 0..=25 {
+            let mut s = make();
+            let before = make();
+            s.execute("timeline.copy_frames", &json!({"frame": from, "count": count})).unwrap();
+            s.execute("timeline.paste_over_frames", &json!({"frame": at})).unwrap();
+            for f in 0..40 {
+                let source = if (at..at + count).contains(&f) { from + f - at } else { f };
+                assert_eq!(places(&s, f), places(&before, source), "{count} frames from {from} over {at}, at frame {f}");
+                assert!(has_frame(&s, f) || !has_frame(&before, f), "{count} frames from {from} over {at} took frame {f} away");
+            }
+            assert!(s.frame_count() <= before.frame_count().max(at + count), "{count} frames from {from} over {at} pushed the end out");
+            s.undo().unwrap();
+            assert_eq!(s.doc.timeline(0), before.doc.timeline(0), "one undo step");
+        }
+    }
+}
