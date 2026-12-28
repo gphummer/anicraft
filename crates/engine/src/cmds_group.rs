@@ -116,11 +116,12 @@ fn recenter(center: Vec2, members: Vec<Arc<Element>>) -> (Affine, Vec<Arc<Elemen
 ///
 /// An id that comes again on later frames is the same instance there, so it becomes the same new
 /// id and a clip plays on. One that comes twice on the same frame is two instances: they get an id
-/// each. So do two places (a layer, and the groups in it) that hold the same id and are on
-/// together anywhere, as Alt-dragged frames do, and groups in a file from before #1090.
+/// each. So do two places (a layer, the groups in it and their layers) that hold the same id and
+/// are on together anywhere, as Alt-dragged frames do, and groups in a file from before #1090.
 #[derive(Default)]
 pub(crate) struct NewIds {
-    /// Every place an object is copied from, by what holds it (a layer: `None`) and its id there.
+    /// Every place an object is copied from, as a path of layers, groups and objects: each by
+    /// what holds it (`None` for a layer of the timeline) and its id there.
     places: HashMap<(Option<usize>, u64), usize>,
     /// Which of `ids` the object at each place gets: more than one when it comes twice on a frame.
     given: HashMap<usize, Vec<usize>>,
@@ -169,8 +170,10 @@ impl NewIds {
                 let at = new.place(Some(holder), e.id.0);
                 found.entry(at).or_insert_with(|| (e.id, Frames::default())).1.add(&frames);
                 if let ElementKind::Group { members } = &e.kind {
-                    let inside = members.layers.iter().flat_map(|l| &l.keyframes).flat_map(|k| &k.elements);
-                    todo.extend(inside.map(|e| (at, &**e)));
+                    for l in &members.layers {
+                        let layer = new.place(Some(at), l.id.0);
+                        todo.extend(l.keyframes.iter().flat_map(|k| &k.elements).map(|e| (layer, &**e)));
+                    }
                 }
             }
         }
@@ -216,8 +219,10 @@ impl NewIds {
                 e.id = *n.id.get_or_insert_with(|| ElementId(doc.alloc_id()));
             }
             if let ElementKind::Group { members } = &mut e.kind {
-                for k in members.layers.iter_mut().flat_map(|l| &mut Arc::make_mut(l).keyframes) {
-                    todo.extend(Arc::make_mut(k).elements.iter_mut().map(|e| (at, Arc::make_mut(e))));
+                for l in &mut members.layers {
+                    let layer = self.place(Some(at), l.id.0);
+                    let keys = Arc::make_mut(l).keyframes.iter_mut().map(Arc::make_mut);
+                    todo.extend(keys.flat_map(|k| &mut k.elements).map(|e| (layer, Arc::make_mut(e))));
                 }
             }
         }

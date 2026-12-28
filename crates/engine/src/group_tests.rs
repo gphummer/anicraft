@@ -926,6 +926,31 @@ fn a_nested_group_that_comes_in_later_does_not_take_over_a_clip() {
     }
 }
 
+/// The same on another layer inside the group, below the first or above it.
+#[test]
+fn a_clip_on_another_layer_of_a_group_does_not_take_over_a_clip() {
+    for how in ["timeline.copy_frames", "frames.copy"] {
+        for at in [0, 1] {
+            let mut s = clip_on_two_keyframes(Held::Grouped);
+            s.frame = 2;
+            let group = Arc::make_mut(&mut s.editable_keyframe().unwrap_or_else(|e| panic!("{e}")).elements[0]);
+            let ElementKind::Group { members } = &mut group.kind else { panic!("group") };
+            let mut other = (*members.layers[0]).clone();
+            other.id = anicraft_doc::LayerId(900);
+            members.layers.insert(at, Arc::new(other));
+            run(&mut s, how, json!({"frame": 0, "count": 4, "first": 0, "last": 3}));
+            let layer = run(&mut s, "layer.new", json!({}))["layer"].clone();
+            run(&mut s, "timeline.insert_keyframe", json!({"frame": 2}));
+            run(&mut s, if how == "frames.copy" { "frames.paste" } else { "timeline.paste_frames" }, json!({"first": 0, "last": 3, "layer": layer, "frame": 0}));
+            let (first, mut second) = (ids_at(&s, s.layer, 0), ids_at(&s, s.layer, 2));
+            assert!(second.len() == 3 && all_differ(&second), "{how}: {second:?}");
+            // Without the newcomer: the layer below comes first.
+            second.remove(if at == 0 { 2 } else { 1 });
+            assert_eq!(first, second, "{how}, new layer at {at}");
+        }
+    }
+}
+
 /// Alt-dragging frames copies them with their ids, so a clip can be on two layers at once. Copied
 /// together, the clip below still plays on, and the one above is another.
 #[test]
