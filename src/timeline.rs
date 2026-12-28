@@ -3409,6 +3409,11 @@ mod tests {
         enter(&mut app);
         assert!(app.s.doc == before, "nothing is replaced on the old answer");
         assert_ne!(app.confirm.as_ref().expect("asks again").conf, asked);
+        // The same loss on other frames is another question too.
+        let asked = app.confirm.as_ref().map(|c| c.conf.clone());
+        app.s.set_frame(0);
+        enter(&mut app);
+        assert!(app.s.doc == before && app.confirm.is_some() && app.confirm.as_ref().map(|c| c.conf.clone()) != asked, "asks again for the new place");
         enter(&mut app);
         assert!(app.confirm.is_none() && app.s.doc != before, "the new answer counts");
     }

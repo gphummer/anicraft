@@ -1695,13 +1695,14 @@ fn range_deletions_ask_when_artwork_would_go() {
     let (below, over) = (s.layer.0, "timeline.paste_over_frames");
     run(&mut s, "timeline.copy_frames", json!({"frame": 0, "count": 2}));
     let c = s.confirmation(over, &json!({"frame": 3})).expect("asks");
-    assert!(!c.irreversible && c.message.contains("1 keyframe with 1 element"), "{c:?}");
+    assert!(!c.irreversible && c.message.starts_with("Pasting over frames 4–5 on “Layer 1” replaces 1 keyframe with 1 element."), "{c:?}");
     assert!(s.confirmation(over, &json!({"frame": 2})).is_none(), "the key keeps a frame");
     run(&mut s, "layer.new", json!({}));
     let top = s.layer.0;
     assert!(s.confirmation(over, &json!({"layer": top, "frame": 3})).is_none(), "nothing on that layer");
     run(&mut s, "timeline.copy_frames", json!({"layers": [top, below], "frame": 0, "count": 2}));
-    assert!(s.confirmation(over, &json!({"layer": top, "frame": 3})).is_some(), "the row below loses its drawing");
+    let c = s.confirmation(over, &json!({"layer": top, "frame": 3})).expect("the row below loses its drawing");
+    assert!(c.message.starts_with("Pasting over frames 4–5 on “Layer 2” and the layer below it replaces 1 keyframe with 1 element."), "{c:?}");
 }
 
 // ----- frame clipboard ---------------------------------------------------------------------

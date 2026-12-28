@@ -450,12 +450,21 @@ pub fn confirmation(s: &Session, id: &str, p: &Value) -> Option<Confirmation> {
             // As above, on the rows the copied layers land on.
             let (f, n) = (target_frame(s, p), s.frame_clipboard.count);
             let top = p.get("layer").and_then(Value::as_u64).unwrap_or(s.layer.0);
-            let rows: Vec<u64> = s.timeline().layers.iter().map(|l| l.id.0).skip_while(|id| *id != top).take(s.frame_clipboard.layers.len()).collect();
-            let lost = lost_keys(s, &json!({"layers": rows}), |k| k.start >= f && k.end() <= f.saturating_add(n));
+            let rows: Vec<&Layer> = s.timeline().layers.iter().map(|l| &**l).skip_while(|l| l.id.0 != top).take(s.frame_clipboard.layers.len()).collect();
+            let ids: Vec<u64> = rows.iter().map(|l| l.id.0).collect();
+            let lost = lost_keys(s, &json!({"layers": ids}), |k| k.start >= f && k.end() <= f.saturating_add(n));
             let (keys, elements) = (lost.len(), lost.iter().map(|(_, e)| e).sum::<usize>());
+            // It says where, so that a yes to one place isn't taken for another
+            // (`confirm_modal` asks again when the question changes).
+            let frames = if n == 1 { format!("frame {}", f + 1) } else { format!("frames {}–{}", f + 1, f.saturating_add(n)) };
+            let below = match rows.len() {
+                0 | 1 => String::new(),
+                2 => " and the layer below it".into(),
+                n => format!(" and the {} layers below it", n - 1),
+            };
             (elements > 0).then(|| Confirmation {
                 title: "Paste over frames?".into(),
-                message: format!("Pasting over these frames replaces {} with {}. You can undo this.", plural(keys, "keyframe"), plural(elements, "element")),
+                message: format!("Pasting over {frames} on “{}”{below} replaces {} with {}. You can undo this.", rows.first().map_or("", |l| &l.name), plural(keys, "keyframe"), plural(elements, "element")),
                 action: "Paste Over Frames".into(),
                 irreversible: false,
             })
