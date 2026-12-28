@@ -112,6 +112,8 @@ fn break_apart_to_layers(s: &mut Session, _: &Value) -> Result<Value> {
     head.parent = parent;
     head.keyframes.clear();
     made.push(Arc::new(head));
+    // `fresh_ids` leaves what is inside groups as it was.
+    let mut ids = crate::cmds_group::NewIds::default();
     for l in copy.layers {
         let mut l = Arc::unwrap_or_clone(l);
         l.parent = l.parent.or(Some(folder));
@@ -119,8 +121,15 @@ fn break_apart_to_layers(s: &mut Session, _: &Value) -> Result<Value> {
             let k = Arc::make_mut(k);
             k.start += start;
             let target = k.motion.as_ref().and_then(|m| m.target_index(&k.elements));
+            let frames = k.start..k.end();
             for (i, e) in k.elements.iter_mut().enumerate() {
                 let e = Arc::make_mut(e);
+                ids.renew(&mut s.doc, e, &frames);
+                if Some(i) == target
+                    && let Some(m) = &mut k.motion
+                {
+                    m.target = e.id;
+                }
                 if Some(i) == target
                     && let Some(m) = &mut k.motion
                     && !(even && m.place_scaled(a, anicraft_geom::Vec2::new(tx, ty)))

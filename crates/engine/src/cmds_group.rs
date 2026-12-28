@@ -15,6 +15,7 @@ use anicraft_geom::planar::{self, Item};
 use anicraft_geom::{Affine, FillRule, Path, Rect, Vec2};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -109,17 +110,51 @@ fn recenter(center: Vec2, members: Vec<Arc<Element>>) -> (Affine, Vec<Arc<Elemen
     (Affine::translate(center.x, center.y), members)
 }
 
-/// Gives `e`, a copy, ids of its own: its id and, in a group, those of everything inside. The
-/// player and the data bindings tell instances apart by them, so a copy that kept one would react
-/// with its original. `ids` is what each old id became: keyframes copied together share it, and
-/// go on holding the same instances.
-pub(crate) fn renew_ids(doc: &mut anicraft_doc::Document, e: &mut Element, ids: &mut HashMap<ElementId, ElementId>) {
-    let mut todo = vec![e];
-    while let Some(e) = todo.pop() {
-        e.id = *ids.entry(e.id).or_insert_with(|| ElementId(doc.alloc_id()));
-        if let ElementKind::Group { members } = &mut e.kind {
-            for k in members.layers.iter_mut().flat_map(|l| &mut Arc::make_mut(l).keyframes) {
-                todo.extend(Arc::make_mut(k).elements.iter_mut().map(Arc::make_mut));
+/// The new ids one command gives the objects it copies, those inside groups too. The player and
+/// the data bindings tell instances apart by id, so a copy that kept one would react with its
+/// original.
+///
+/// An id that comes again on later frames is the same instance there, so it becomes the same new
+/// id and a clip plays on. One that comes twice on the same frame is two instances: they get an id
+/// each.
+#[derive(Default)]
+pub(crate) struct NewIds(HashMap<ElementId, Vec<NewId>>);
+
+/// What an old id became.
+struct NewId {
+    id: ElementId,
+    /// The copied object it is, or is inside of.
+    root: ElementId,
+    /// The frames it is on.
+    on: Vec<Range<u32>>,
+}
+
+impl NewIds {
+    /// Gives `e`, a copy that goes on `frames`, and everything inside it their new ids.
+    pub(crate) fn renew(&mut self, doc: &mut anicraft_doc::Document, e: &mut Element, frames: &Range<u32>) {
+        let root = e.id;
+        let mut todo = vec![e];
+        while let Some(e) = todo.pop() {
+            let known = self.0.entry(e.id).or_default();
+            let free = |n: &NewId| n.on.iter().all(|r| r.end <= frames.start || frames.end <= r.start);
+            // The one in the same object, if there is a choice.
+            let at = known.iter().position(|n| n.root == root && free(n)).or_else(|| known.iter().position(free));
+            let new = match at.and_then(|i| known.get_mut(i)) {
+                Some(n) => {
+                    n.on.push(frames.clone());
+                    n.id
+                }
+                None => {
+                    let id = ElementId(doc.alloc_id());
+                    known.push(NewId { id, root, on: vec![frames.clone()] });
+                    id
+                }
+            };
+            e.id = new;
+            if let ElementKind::Group { members } = &mut e.kind {
+                for k in members.layers.iter_mut().flat_map(|l| &mut Arc::make_mut(l).keyframes) {
+                    todo.extend(Arc::make_mut(k).elements.iter_mut().map(Arc::make_mut));
+                }
             }
         }
     }

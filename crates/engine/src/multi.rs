@@ -27,7 +27,7 @@ use crate::{CommandSpec, EngineError, Result, Session};
 use anicraft_doc::{Element, ElementId, LayerId, Timeline};
 use anicraft_geom::{Affine, Rect, Vec2};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 pub fn specs() -> Vec<CommandSpec> {
     let c = |id, label, menu, shortcut, params, mutates, run| CommandSpec { id, label, menu, shortcut, params, mutates, run };
@@ -486,15 +486,9 @@ fn paste_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let map = crate::transfer::bring(s, &clip.carried);
     let mut items = Vec::new();
     let mut keyframes: HashSet<(LayerId, u32)> = HashSet::new();
-    // An instance copied from (or onto) several keyframes stays one instance, so a clip plays on
-    // across them; copies that land on the same keyframe are instances of their own.
-    let mut landed: HashMap<(LayerId, u32, LayerId), usize> = HashMap::new();
-    let mut ids: HashMap<(LayerId, usize), HashMap<ElementId, ElementId>> = HashMap::new();
+    let mut ids = crate::cmds_group::NewIds::default();
     for (layer, start, c) in plan {
-        let nth = landed.entry((layer, start, c.layer)).or_default();
-        let ids = ids.entry((c.layer, *nth)).or_default();
-        *nth += 1;
-        let (fresh, _) = at_keyframe(s, layer, start, |s| crate::cmds_modify::paste_layer(s, &c.elements, Vec2::ZERO, false, &map, Some(ids)))?;
+        let (fresh, _) = at_keyframe(s, layer, start, |s| crate::cmds_modify::paste_layer(s, &c.elements, Vec2::ZERO, false, &map, &mut ids))?;
         keyframes.insert((layer, start));
         items.extend(fresh.into_iter().map(|element| FrameItem { layer, frame: start, element }));
     }
