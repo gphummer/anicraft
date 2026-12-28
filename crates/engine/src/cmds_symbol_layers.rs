@@ -112,9 +112,10 @@ fn break_apart_to_layers(s: &mut Session, _: &Value) -> Result<Value> {
     head.parent = parent;
     head.keyframes.clear();
     made.push(Arc::new(head));
-    let keys = sym.timeline.layers.iter().flat_map(|l| &l.keyframes);
-    let mut ids = crate::cmds_group::NewIds::across(keys.flat_map(|k| k.elements.iter().map(move |e| (e.id, k.start + start..k.end() + start))));
+    let keys = sym.timeline.layers.iter().flat_map(|l| l.keyframes.iter().map(move |k| (l.id.0, k)));
+    let mut ids = crate::cmds_group::NewIds::across(keys.flat_map(|(layer, k)| k.elements.iter().map(move |e| (layer, &**e, k.start + start..k.end() + start))));
     for (l, from) in copy.layers.into_iter().zip(&sym.timeline.layers) {
+        let layer = from.id.0;
         let mut l = Arc::unwrap_or_clone(l);
         l.parent = l.parent.or(Some(folder));
         for (k, from) in l.keyframes.iter_mut().zip(&from.keyframes) {
@@ -127,7 +128,7 @@ fn break_apart_to_layers(s: &mut Session, _: &Value) -> Result<Value> {
             k.elements.clone_from(&from.elements);
             for (i, e) in k.elements.iter_mut().enumerate() {
                 let e = Arc::make_mut(e);
-                ids.renew(&mut s.doc, e, &frames);
+                ids.renew(&mut s.doc, layer, e, &frames);
                 if Some(i) == target
                     && let Some(m) = &mut k.motion
                 {

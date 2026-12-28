@@ -122,10 +122,10 @@ fn paste_frames(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut row = s.timeline().layers.iter().position(|l| l.id == top).ok_or_else(|| EngineError::State(format!("no layer with id {}", top.0)))?;
     let map = crate::transfer::bring(s, &clip.carried);
-    let keys = clip.layers.iter().flat_map(|l| &l.keys);
-    let mut ids = crate::cmds_group::NewIds::across(keys.flat_map(|k| k.elements.iter().map(move |e| (e.id, k.start + frame..k.end() + frame))));
+    let keys = (0..).zip(&clip.layers).flat_map(|(from, l)| l.keys.iter().map(move |k| (from, k)));
+    let mut ids = crate::cmds_group::NewIds::across(keys.flat_map(|(from, k)| k.elements.iter().map(move |e| (from, &**e, k.start + frame..k.end() + frame))));
     let mut pasted = Vec::new();
-    for sl in &clip.layers {
+    for (from, sl) in (0..).zip(&clip.layers) {
         // Missing layers below are created, named after the copied ones.
         if s.timeline().layers.get(row).is_none() {
             if s.timeline().layers.len() >= 1000 {
@@ -147,7 +147,7 @@ fn paste_frames(s: &mut Session, p: &Value) -> Result<Value> {
             let target = k.motion.as_ref().and_then(|m| m.target_index(&k.elements));
             let frames = k.start..k.end();
             for e in &mut k.elements {
-                ids.renew(&mut s.doc, Arc::make_mut(e), &frames);
+                ids.renew(&mut s.doc, from, Arc::make_mut(e), &frames);
             }
             if let Some(m) = k.motion.as_mut() {
                 m.target = target.and_then(|i| k.elements.get(i)).map_or_else(|| ElementId(s.doc.alloc_id()), |e| e.id);

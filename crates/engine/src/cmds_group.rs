@@ -116,77 +116,108 @@ fn recenter(center: Vec2, members: Vec<Arc<Element>>) -> (Affine, Vec<Arc<Elemen
 ///
 /// An id that comes again on later frames is the same instance there, so it becomes the same new
 /// id and a clip plays on. One that comes twice on the same frame is two instances: they get an id
-/// each. So do ids in two objects that are on together anywhere, as in groups that a file from
-/// before #1090 holds with the same ids inside.
+/// each. So do two places (a layer, and the groups in it) that hold the same id and are on
+/// together anywhere, as Alt-dragged frames do, and groups in a file from before #1090.
 #[derive(Default)]
 pub(crate) struct NewIds {
-    /// The frames each copied object goes on, for a copy onto several keyframes (`across`).
-    objects: HashMap<ElementId, Frames>,
-    /// What each old id became.
-    ids: HashMap<ElementId, Vec<NewId>>,
+    /// Every place an object is copied from, by what holds it (a layer: `None`) and its id there.
+    places: HashMap<(Option<usize>, u64), usize>,
+    /// Which of `ids` the object at each place gets: more than one when it comes twice on a frame.
+    given: HashMap<usize, Vec<usize>>,
+    ids: Vec<NewId>,
 }
 
-struct NewId {
-    id: ElementId,
-    /// The frames it is on.
-    on: Frames,
-    /// The copied objects it is, or is inside of, and the frames those are on.
-    objects: HashSet<ElementId>,
-    around: Frames,
-}
-
-/// Stretches of frames: where each ends, by its first frame.
 #[derive(Default)]
-struct Frames(BTreeMap<u32, u32>);
+struct NewId {
+    id: Option<ElementId>,
+    /// The frames it is on so far.
+    on: Frames,
+}
+
+/// Stretches of frames that don't touch: where each ends, by its first frame.
+#[derive(Default)]
+pub(crate) struct Frames(BTreeMap<u32, u32>);
 
 impl Frames {
-    fn add(&mut self, frames: &Range<u32>) {
-        let end = self.0.entry(frames.start).or_default();
-        *end = frames.end.max(*end);
+    pub(crate) fn add(&mut self, frames: &Range<u32>) {
+        let (mut start, mut end) = (frames.start, frames.end);
+        while let Some((&from, &to)) = self.0.range(..=end).next_back().filter(|&(_, &to)| to >= start) {
+            self.0.remove(&from);
+            (start, end) = (start.min(from), end.max(to));
+        }
+        self.0.insert(start, end);
     }
 
-    fn meet(&self, frames: &Range<u32>) -> bool {
+    pub(crate) fn meet(&self, frames: &Range<u32>) -> bool {
         self.0.range(..frames.end).next_back().is_some_and(|(_, &end)| end > frames.start)
+    }
+
+    pub(crate) fn stretches(&self) -> impl Iterator<Item = Range<u32>> + '_ {
+        self.0.iter().map(|(&start, &end)| start..end)
     }
 }
 
 impl NewIds {
-    /// For a copy onto several keyframes: every object it copies, with the frames that goes on.
-    pub(crate) fn across(copies: impl IntoIterator<Item = (ElementId, Range<u32>)>) -> Self {
-        let mut objects: HashMap<ElementId, Frames> = HashMap::new();
-        for (id, frames) in copies {
-            objects.entry(id).or_default().add(&frames);
+    /// For a copy onto several keyframes: every object it copies, with the layer it is from and
+    /// the frames it goes on.
+    pub(crate) fn across<'a>(copies: impl IntoIterator<Item = (u64, &'a Element, Range<u32>)>) -> Self {
+        let mut new = Self::default();
+        let mut found: BTreeMap<usize, (ElementId, Frames)> = BTreeMap::new();
+        for (layer, e, frames) in copies {
+            let mut todo = vec![(new.place(None, layer), e)];
+            while let Some((holder, e)) = todo.pop() {
+                let at = new.place(Some(holder), e.id.0);
+                found.entry(at).or_insert_with(|| (e.id, Frames::default())).1.add(&frames);
+                if let ElementKind::Group { members } = &e.kind {
+                    let inside = members.layers.iter().flat_map(|l| &l.keyframes).flat_map(|k| &k.elements);
+                    todo.extend(inside.map(|e| (at, &**e)));
+                }
+            }
         }
-        Self { objects, ids: HashMap::new() }
+        // An object can change places between keyframes (a clip that is in a group on some only),
+        // so places that are never on together share its new id, the first ones first.
+        let mut found: Vec<_> = found.into_iter().collect();
+        found.sort_by_key(|(_, (_, on))| on.0.first_key_value().map(|(&start, _)| start));
+        let mut shared: HashMap<ElementId, Vec<(usize, Frames)>> = HashMap::new();
+        for (at, (old, on)) in found {
+            let known = shared.entry(old).or_default();
+            let n = if let Some((n, taken)) = known.iter_mut().find(|(_, taken)| !on.stretches().any(|f| taken.meet(&f))) {
+                on.stretches().for_each(|f| taken.add(&f));
+                *n
+            } else {
+                known.push((new.ids.len(), on));
+                new.ids.push(NewId::default());
+                new.ids.len() - 1
+            };
+            new.given.insert(at, vec![n]);
+        }
+        new
     }
 
-    /// Gives `e`, a copy that goes on `frames`, and everything inside it their new ids.
-    pub(crate) fn renew(&mut self, doc: &mut anicraft_doc::Document, e: &mut Element, frames: &Range<u32>) {
-        let object = e.id;
-        let around = self.objects.get(&object);
-        let mut todo = vec![e];
-        while let Some(e) = todo.pop() {
-            let known = self.ids.entry(e.id).or_default();
-            // In the same object before, or in one that is never on together with this one (a
-            // clip in a group on some keyframes only).
-            let same = |n: &NewId| n.objects.contains(&object) && !n.on.meet(frames);
-            let apart = |n: &NewId| around.is_some_and(|a| a.0.iter().all(|(&start, &end)| !n.around.meet(&(start..end))));
-            let at = known.iter().position(same).or_else(|| known.iter().position(apart)).unwrap_or(known.len());
-            if at == known.len() {
-                known.push(NewId { id: ElementId(doc.alloc_id()), on: Frames::default(), objects: HashSet::new(), around: Frames::default() });
+    fn place(&mut self, holder: Option<usize>, id: u64) -> usize {
+        let next = self.places.len();
+        *self.places.entry((holder, id)).or_insert(next)
+    }
+
+    /// Gives `e`, a copy from `layer` that goes on `frames`, and everything inside it their new ids.
+    pub(crate) fn renew(&mut self, doc: &mut anicraft_doc::Document, layer: u64, e: &mut Element, frames: &Range<u32>) {
+        let mut todo = vec![(self.place(None, layer), e)];
+        while let Some((holder, e)) = todo.pop() {
+            let at = self.place(Some(holder), e.id.0);
+            let given = self.given.entry(at).or_default();
+            let free = given.iter().copied().find(|&n| self.ids.get(n).is_some_and(|n| !n.on.meet(frames)));
+            let n = free.unwrap_or(self.ids.len());
+            if n == self.ids.len() {
+                self.ids.push(NewId::default());
+                given.push(n);
             }
-            if let Some(n) = known.get_mut(at) {
+            if let Some(n) = self.ids.get_mut(n) {
                 n.on.add(frames);
-                if n.objects.insert(object) {
-                    for (&start, &end) in around.iter().flat_map(|a| &a.0) {
-                        n.around.add(&(start..end));
-                    }
-                }
-                e.id = n.id;
+                e.id = *n.id.get_or_insert_with(|| ElementId(doc.alloc_id()));
             }
             if let ElementKind::Group { members } = &mut e.kind {
                 for k in members.layers.iter_mut().flat_map(|l| &mut Arc::make_mut(l).keyframes) {
-                    todo.extend(Arc::make_mut(k).elements.iter_mut().map(Arc::make_mut));
+                    todo.extend(Arc::make_mut(k).elements.iter_mut().map(|e| (at, Arc::make_mut(e))));
                 }
             }
         }
