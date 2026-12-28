@@ -610,9 +610,9 @@ fn boxes(s: &mut Session, widths: &[f32]) {
     }).collect();
 }
 
-/// What the player shows: each drawn item's path.
-fn played(s: &Session, st: &anicraft_doc::player::PlayerState) -> Vec<Arc<anicraft_geom::Path>> {
-    anicraft_doc::evaluate_player(&s.doc, st).items.iter().map(|i| i.path.clone()).collect()
+/// What the player shows: where each drawn item is across the stage, and its path.
+fn played(s: &Session, st: &anicraft_doc::player::PlayerState) -> Vec<(f32, Arc<anicraft_geom::Path>)> {
+    anicraft_doc::evaluate_player(&s.doc, st).items.iter().map(|i| (i.transform.m[4], i.path.clone())).collect()
 }
 
 /// #1090: the player knows an instance by its ids, so a copied group needs its own inside too.
@@ -659,27 +659,62 @@ fn a_button_in_a_group_reacts_without_its_copies() {
         let over = step(&s.doc, &up.state, &[Event::Move(Vec2::new(110.0, 110.0))], &mut NoScripts);
         let (up, over) = (played(&s, &up.state), played(&s, &over.state));
         assert_eq!((up.len(), over.len()), (2, 2), "{how}");
-        assert_eq!(up.iter().zip(&over).filter(|(a, b)| a != b).count(), 1, "{how}: only the button under the pointer changes");
+        let changed: Vec<f32> = up.iter().zip(&over).filter(|(a, b)| a != b).map(|(a, _)| a.0).collect();
+        assert_eq!(changed, [110.0], "{how}: only the button under the pointer changes");
     }
 }
 
-#[test]
-fn a_clip_in_a_group_plays_on_across_the_keyframes_it_was_pasted_with() {
-    use anicraft_doc::player::{NoScripts, start, step};
+/// A movie clip, in a group if `grouped`, on keyframes at frames 0 and 2 of 4.
+fn clip_on_two_keyframes(grouped: bool) -> Session {
     let mut s = Session::default();
     run(&mut s, "draw.rect", json!({"x": 100, "y": 100, "w": 20, "h": 20, "stroke": null}));
     run(&mut s, "modify.convert_to_symbol", json!({"name": "Clip", "kind": "movie_clip"}));
     boxes(&mut s, &[10.0, 20.0, 30.0, 40.0]);
-    run(&mut s, "modify.group", json!({}));
+    if grouped {
+        run(&mut s, "modify.group", json!({}));
+    }
     run(&mut s, "timeline.insert_frame", json!({"frame": 0, "count": 3}));
     run(&mut s, "timeline.insert_keyframe", json!({"frame": 2}));
-    run(&mut s, "timeline.copy_frames", json!({"frame": 0, "count": 4}));
-    let layer = run(&mut s, "layer.new", json!({}))["layer"].clone();
-    run(&mut s, "timeline.paste_frames", json!({"layer": layer, "frame": 0}));
-    let mut now = start(&s.doc, &mut NoScripts);
-    for frame in 0..4 {
-        let shown = played(&s, &now.state);
-        assert!(shown.len() == 2 && shown[0] == shown[1], "frame {frame}: the pasted clip is where the original is");
-        now = step(&s.doc, &now.state, &[], &mut NoScripts);
+    s
+}
+
+#[test]
+fn a_clip_plays_on_across_the_keyframes_it_was_pasted_with() {
+    use anicraft_doc::player::{NoScripts, start, step};
+    // The last copies on one frame, and pastes onto every keyframe.
+    for how in ["timeline.copy_frames", "frames.copy", "edit.copy"] {
+        for grouped in [true, false] {
+            let mut s = clip_on_two_keyframes(grouped);
+            run(&mut s, "edit.select_all", json!({}));
+            run(&mut s, how, json!({"frame": 0, "count": 4, "first": 0, "last": 3}));
+            if how == "timeline.copy_frames" {
+                let layer = run(&mut s, "layer.new", json!({}))["layer"].clone();
+                run(&mut s, "timeline.paste_frames", json!({"layer": layer, "frame": 0}));
+            } else {
+                run(&mut s, "frames.paste", json!({"first": 0, "last": 3}));
+            }
+            let mut now = start(&s.doc, &mut NoScripts);
+            for frame in 0..4 {
+                let shown = played(&s, &now.state);
+                assert!(shown.len() == 2 && shown[0] == shown[1], "{how}, grouped {grouped}, frame {frame}: the pasted clip is where the original is");
+                now = step(&s.doc, &now.state, &[], &mut NoScripts);
+            }
+        }
+    }
+}
+
+/// A clip copied from two keyframes, pasted where one keyframe covers both frames, is two clips.
+#[test]
+fn copies_pasted_onto_one_keyframe_share_no_ids() {
+    for grouped in [false, true] {
+        let mut s = clip_on_two_keyframes(grouped);
+        run(&mut s, "frames.copy", json!({"first": 0, "last": 3}));
+        run(&mut s, "layer.new", json!({}));
+        run(&mut s, "frames.paste", json!({"first": 0, "last": 3}));
+        let pasted = s.elements_on(s.layer);
+        assert_eq!(pasted.len(), 2);
+        let ids: Vec<_> = pasted.iter().flat_map(|e| std::iter::once(e.id).chain(e.kind.group_members().into_iter().map(|m| m.id))).collect();
+        let distinct: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(distinct.len(), ids.len(), "grouped {grouped}: {ids:?}");
     }
 }

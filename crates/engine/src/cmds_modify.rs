@@ -5,6 +5,7 @@ use crate::{CommandSpec, EngineError, Result, Session, TransformOrigin};
 use anicraft_doc::{Element, ElementId, ElementKind, Layer, LayerId, LayerKind};
 use anicraft_geom::{Affine, Rect, Vec2};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -220,7 +221,7 @@ fn paste_with(s: &mut Session, offset: Vec2, float: bool) -> Result<Value> {
     let mut merged = false;
     let mut floating = Vec::new();
     for (c, &layer) in copied.iter().zip(&targets) {
-        let (fresh, m) = s.with_layer(layer, |s| paste_layer(s, &c.elements, offset, float, &map))?;
+        let (fresh, m) = s.with_layer(layer, |s| paste_layer(s, &c.elements, offset, float, &map, None))?;
         merged |= m;
         if float {
             // The raw shapes among them: every pasted element that can merge.
@@ -257,13 +258,14 @@ fn paste_with(s: &mut Session, offset: Vec2, float: bool) -> Result<Value> {
 /// new ids, and whether raw shapes merged. With `float` raw shapes go on top whole, like
 /// objects, so the new ids are in the order of `elements`.
 /// `map`: what the Library items they use are called in this document (ADR 0112).
-pub(crate) fn paste_layer(s: &mut Session, elements: &[Element], offset: Vec2, float: bool, map: &crate::transfer::IdMap) -> Result<(Vec<ElementId>, bool)> {
+/// `ids`: the ids to share with other keyframes (`renew_ids`); none for a paste on one.
+pub(crate) fn paste_layer(s: &mut Session, elements: &[Element], offset: Vec2, float: bool, map: &crate::transfer::IdMap, mut ids: Option<&mut HashMap<ElementId, ElementId>>) -> Result<(Vec<ElementId>, bool)> {
     let mut fresh = Vec::new();
     let mut out = Vec::new();
     let mut raw = Vec::new();
     for e in elements.iter().cloned() {
         let mut e = e;
-        crate::cmds_group::renew_ids(&mut s.doc, &mut e, &mut Default::default());
+        crate::cmds_group::renew_ids(&mut s.doc, &mut e, ids.as_deref_mut().unwrap_or(&mut Default::default()));
         map.element(&mut e);
         e.transform = Affine::translate(offset.x, offset.y).mul(&e.transform);
         // Raw shapes go into the drawing where they land, cutting and joining what they touch
